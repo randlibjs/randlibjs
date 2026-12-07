@@ -56,6 +56,19 @@ the reference values from Python on every change to make sure the fixtures are r
 numpy from `scripts/parity/requirements.txt` (pinned with hashes, bumped by Dependabot to every new
 numpy release).
 
+## Statistical test batteries
+
+`scripts/stream.mjs` writes the raw 32-bit output of any bit generator to stdout as little-endian
+words, so the generators can be checked with external batteries rather than only cited:
+
+```bash
+node scripts/stream.mjs xoshiro256++ 42 | RNG_test stdin32 -tlmax 1TB   # PractRand
+node scripts/stream.mjs pcg32 1 --bytes 4000000000 > pcg32.bin           # TestU01, dieharder
+```
+
+These runs take hours and are not part of CI. When you quote a result, give the generator, seed,
+battery version and the length tested.
+
 ## Using AI
 
 AI tools are welcome. You are the author of what you submit, whatever wrote it. These rules follow the
