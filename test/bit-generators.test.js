@@ -224,3 +224,15 @@ describe('xoshiro128++ and xoshiro256++ (#51)', () => {
         expect(Math.abs(mean - 0.5)).toBeLessThan(0.01)
     })
 })
+
+describe('scripts/stream.mjs (#53)', () => {
+    test.each([['xoshiro256++', '42'], ['pcg64', '7'], ['mt19937', '5489']])('%s writes nextUint32() as little-endian words', async (name, seedArg) => {
+        const { execFileSync } = await import('node:child_process')
+        const script = new URL('../scripts/stream.mjs', import.meta.url)
+        const out = execFileSync(process.execPath, [script.pathname.replace(/^\/([A-Za-z]:)/, '$1'), name, seedArg, '--bytes', '1048576'])
+        expect(out.length).toBe(1048576)
+        const g = R.createBitGenerator(name, Number(seedArg))
+        const words = Array.from({ length: out.length / 4 }, (_, i) => out.readUInt32LE(4 * i))
+        expect(words.every((w) => w === g.nextUint32())).toBe(true)
+    })
+})
