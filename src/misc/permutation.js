@@ -1,5 +1,5 @@
 import { shuffle, randomPermutationIndices } from './shuffle.js'
-import { randBelow, rand } from '../core/state.js'
+import { randBelow, rand, randUint32 } from '../core/state.js'
 import { baseGenerator } from '../functions/base-generator.js'
 
 function deepCopy(x) {
@@ -114,6 +114,7 @@ function cartesian(dims) {
 }
 
 const FLOAT32_BELOW_ONE = 1 - 2 ** -24
+const TWO_POW_M24 = 2 ** -24
 
 // A float64 draw that stays below 1 once stored in a Float32Array (#50): doubles from
 // 1 - 2^-25 upward round to 1.0 in float32, so they are stored as 1 - 2^-24 instead.
@@ -122,16 +123,42 @@ function randBelowOneAsFloat32() {
     return Math.fround(u) < 1 ? u : FLOAT32_BELOW_ONE
 }
 
+// numpy's float32 uniform: the top 24 bits of one 32-bit draw, an exact float32 in [0, 1).
+function randFloat32() {
+    return (randUint32() >>> 8) * TWO_POW_M24
+}
+
 /**
  * Returns uniformly distributed floats in the half-open interval [0, 1)
- * (numpy's `random` / `random_sample`). Values stored in a Float32Array are always below 1.
+ * (numpy's `random` / `random_sample`).
  *
- * @param {number|Array|ArrayBufferView|null} [size=null] - Output shape.
- * @returns {number|Array}
+ * With `dtype: 'float32'` each value takes the top 24 bits of a single 32-bit draw and is an
+ * exact float32, as numpy's `Generator.random(size, dtype=np.float32)`; with the numpy bit
+ * generators (`pcg64`, `sfc64`, `philox`, `pcg64dxsm`) the values equal numpy's. The default
+ * `'float64'` uses 53 bits. Values stored in a Float32Array are always below 1.
+ *
+ * @example
+ * random()                                          // e.g. 0.7341...
+ * random(3)                                         // e.g. [0.12, 0.98, 0.45]
+ * random(new Float32Array(1024), { dtype: 'float32' })
+ *
+ * @param {number|Array|ArrayBufferView|null} [size=null] - Output shape, or a typed array to fill.
+ * @param {Object} [options]
+ * @param {'float64'|'float32'} [options.dtype='float64'] - Precision of the values.
+ * @returns {number|Array|ArrayBufferView}
  */
-export function random(size = null) {
-    if (size === null || size === undefined) return rand()
-    return baseGenerator(size instanceof Float32Array ? randBelowOneAsFloat32 : rand, size)
+export function random(size = null, { dtype = 'float64' } = {}) {
+    if (dtype !== 'float64' && dtype !== 'float32') {
+        throw new Error(`dtype must be 'float64' or 'float32', got ${dtype}.`)
+    }
+    let draw = rand
+    if (dtype === 'float32') {
+        draw = randFloat32
+    } else if (size instanceof Float32Array) {
+        draw = randBelowOneAsFloat32
+    }
+    if (size === null || size === undefined) return draw()
+    return baseGenerator(draw, size)
 }
 
 /**

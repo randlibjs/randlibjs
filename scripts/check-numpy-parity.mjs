@@ -31,7 +31,7 @@ for (const s of streams) {
     values += s.values.length
     if (bad !== -1 || actual.length !== s.values.length) {
         failures++
-        console.error(`✗ ${s.bitGenerator}(${s.seed}).${s.method}(${s.args.join(', ')}) [${s.mode}]: ` +
+        console.error(`✗ ${s.bitGenerator}(${s.seed}).${s.method}(${s.args.map((a) => typeof a === 'object' ? JSON.stringify(a) : a).join(', ')}) [${s.mode}]: ` +
             `index ${bad}: randlibjs ${actual[bad]} vs numpy ${s.values[bad]}`)
     }
 }

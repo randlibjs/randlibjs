@@ -23,6 +23,7 @@ BIT_GENERATORS = {
 # go through log1p and can differ in the last bit between V8 and C's libm.
 CASES = [
     ("random", [500], "random", [500], "exact"),
+    ("random", [500, {"dtype": "float32"}], "random", [500, {"dtype": "float32"}], "exact"),
     ("integers", [0, 1000, 200], "integers", [0, 1000, 200], "exact"),
     ("integers", [-5, 5, 100], "integers", [-5, 5, 100], "exact"),
     ("integers", [0, 2**40, 100], "integers", [0, 2**40, 100], "exact"),
