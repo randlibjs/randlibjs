@@ -14,7 +14,7 @@ import { getGlobalSource, setGlobalSource } from '../core/state.js'
  *
  * @param {number|bigint|string|number[]} [seedValue] - Seed value. When omitted the generator is
  *   re-seeded from a secure entropy source (crypto.getRandomValues when available).
- * @param {string} [bitGenerator='xoshiro128**'] - Bit generator: `'xoshiro128**'` (default), `'pcg32'` or `'mt19937'`.
+ * @param {string} [bitGenerator='xoshiro128**'] - Bit generator: `'xoshiro128**'` (default), `'xoshiro128++'`, `'xoshiro256++'`, `'pcg32'`, `'mt19937'`, `'pcg64'`, `'pcg64dxsm'`, `'sfc64'` or `'philox'`.
  * @returns {void}
  * @throws {Error} If the seed is not a number, bigint, string or array of unsigned 32-bit integers.
  */

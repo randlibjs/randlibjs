@@ -119,7 +119,7 @@ for (const [name, fn] of Object.entries(distributions)) {
  *
  * @param {number|bigint|string|number[]|BitGenerator} [seed] - Seed, or an existing bit generator.
  *   Random when omitted.
- * @param {string} [bitGenerator='xoshiro128**'] - Bit generator name: `'xoshiro128**'`, `'pcg32'` or `'mt19937'`.
+ * @param {string} [bitGenerator='xoshiro128**'] - Bit generator name: `'xoshiro128**'` (default), `'xoshiro128++'`, `'xoshiro256++'`, `'pcg32'`, `'mt19937'`, `'pcg64'`, `'pcg64dxsm'`, `'sfc64'` or `'philox'`.
  * @returns {Generator}
  */
 export function createGenerator(seed, bitGenerator = 'xoshiro128**') {
