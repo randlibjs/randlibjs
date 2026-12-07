@@ -49,7 +49,8 @@
     "size": "size-limit",
     "check:package": "publint --strict && attw --pack .",
     "check:claims": "node scripts/check-claims.mjs",
-    "logo": "node scripts/make-logo.mjs"
+    "logo": "node scripts/make-logo.mjs",
+    "bench": "node scripts/benchmark.mjs"
   },
   "repository": {
     "type": "git",
