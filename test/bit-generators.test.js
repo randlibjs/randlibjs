@@ -2,6 +2,7 @@ import { describe, test, expect } from 'vitest'
 import { Xoshiro128StarStar, PCG32, MT19937, FunctionBitGenerator, createBitGenerator, seedToWords } from '../src/core/bit-generators.js'
 import { seed, getState, setState, setRandomSource, uniform, randint } from '../index.js'
 import { getRandomGenerator } from '../src/functions/seed.js'
+import * as R from '../index.js'
 
 describe('MT19937', () => {
   test('matches the reference implementation (init_genrand(5489))', () => {
@@ -159,4 +160,67 @@ describe('Global seeding and state', () => {
     expect(f.clone().random()).toBe(0.25)
     seed(1)
   })
+})
+
+// Reference outputs: the test vectors of the Rust rand_xoshiro crate, produced there with the
+// reference C code of https://prng.di.unimi.it/ from the state (1, 2, 3, 4). The jump states
+// for xoshiro256++ come from raising the GF(2) transition matrix to 2^128 (computed in Python
+// independently of this code); the same computation reproduces rand_xoshiro's xoshiro128 jump.
+describe('xoshiro128++ and xoshiro256++ (#51)', () => {
+    const words64 = (xs) => xs.flatMap((x) => [Number(BigInt(x) >> 32n), Number(BigInt(x) & 0xffffffffn)])
+
+    test('xoshiro128++ matches the reference outputs and jump', () => {
+        const g = new R.Xoshiro128PlusPlus(1)
+        g.setState({ state: [1, 2, 3, 4] })
+        expect(Array.from({ length: 10 }, () => g.nextUint32())).toEqual(
+            [641, 1573767, 3222811527, 3517856514, 836907274, 4247214768, 3867114732, 1355841295, 495546011, 621204420])
+        g.setState({ state: [1, 2, 3, 4] })
+        expect(g.jump().getState().state).toEqual([2843103750, 2038079848, 1533207345, 44816753])
+    })
+
+    test('xoshiro256++ matches the reference 64-bit outputs', () => {
+        const g = new R.Xoshiro256PlusPlus(1)
+        g.setState({ state: words64([1, 2, 3, 4]) })
+        expect(Array.from({ length: 10 }, () => String(g.nextUint64()))).toEqual([
+            '41943041', '58720359', '3588806011781223', '3591011842654386', '9228616714210784205',
+            '9973669472204895162', '14011001112246962877', '12406186145184390807', '15849039046786891736',
+            '10450023813501588000'])
+    })
+
+    test('xoshiro256++ jump advances 2^128 outputs', () => {
+        const g = new R.Xoshiro256PlusPlus(1)
+        g.setState({ state: words64([1, 2, 3, 4]) })
+        expect(g.jump().getState().state).toEqual(words64(
+            ['10122426448480695249', '8079205330032121950', '7289065458748526725', '9477464255293849680']))
+    })
+
+    test('xoshiro256++ 32-bit, 53-bit and float outputs derive from the 64-bit output', () => {
+        const a = new R.Xoshiro256PlusPlus(9)
+        const b = new R.Xoshiro256PlusPlus(9)
+        const x = a.nextUint64()
+        expect([b.nextUint32(), b.nextUint32()]).toEqual([Number(x & 0xffffffffn), Number(x >> 32n)])
+        const y = a.nextUint64()
+        expect(b.random()).toBe(Number(y >> 11n) / 2 ** 53)
+        expect(b.nextUint53()).toBe(Number(a.nextUint64() >> 11n))
+    })
+
+    test.each(['xoshiro128++', 'xoshiro256++'])('%s: seeding, state round trip, clone, spawn, samplers', (name) => {
+        const g = R.createGenerator(42, name)
+        expect(g.bitGenerator.name).toBe(name)
+        expect(R.createGenerator(42, name).random(5)).toEqual(g.random(5))
+        expect(R.createGenerator(43, name).random()).not.toBe(R.createGenerator(42, name).random())
+        g.bitGenerator.nextUint32()
+        const saved = JSON.parse(JSON.stringify(g.getState()))
+        const expected = [g.random(), g.integers(0, 2 ** 40), g.standardNormal(), g.random(null, { dtype: 'float32' })]
+        g.setState(saved)
+        expect([g.random(), g.integers(0, 2 ** 40), g.standardNormal(), g.random(null, { dtype: 'float32' })]).toEqual(expected)
+        const c = g.clone()
+        expect(c.random(3)).toEqual(g.random(3))
+        expect(g.spawn(2).map((k) => k.bitGenerator.name)).toEqual([name, name])
+        expect(() => g.setState({ state: [1] })).toThrow(/Invalid/)
+        R.seed(5, name)
+        const v = R.random(20000)
+        const mean = v.reduce((s, x) => s + x, 0) / v.length
+        expect(Math.abs(mean - 0.5)).toBeLessThan(0.01)
+    })
 })

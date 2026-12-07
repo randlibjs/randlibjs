@@ -226,9 +226,195 @@ export class Xoshiro128StarStar extends BitGenerator {
 
     setState(state) {
         if (!state || !Array.isArray(state.state) || state.state.length !== 4) {
-            throw new Error('Invalid xoshiro128** state.')
+            throw new Error(`Invalid ${this.name} state.`)
         }
         this.s = state.state.map((x) => x >>> 0)
+        this.gauss = state.gauss ?? null
+    }
+}
+
+/**
+ * xoshiro128++ 1.0 by David Blackman and Sebastiano Vigna (2019): the xoshiro128 linear engine
+ * with the `++` scrambler, `rotl(s0 + s3, 7) + s0`. Period 2^128 - 1; `jump()` advances 2^64 steps.
+ *
+ * Reference: Blackman and Vigna, "Scrambled linear pseudorandom number generators",
+ * ACM Transactions on Mathematical Software 47(4), 2021, https://doi.org/10.1145/3460772;
+ * code at https://prng.di.unimi.it/xoshiro128plusplus.c
+ *
+ * @example
+ * createGenerator(1, 'xoshiro128++').random()
+ */
+export class Xoshiro128PlusPlus extends Xoshiro128StarStar {
+    get name() {
+        return 'xoshiro128++'
+    }
+
+    nextUint32() {
+        const s = this.s
+        const sum = s[0] + s[3] >>> 0
+        const r = (sum << 7 | sum >>> 25) + s[0] >>> 0
+        const t = s[1] << 9
+        s[2] ^= s[0]
+        s[3] ^= s[1]
+        s[1] ^= s[2]
+        s[0] ^= s[3]
+        s[2] ^= t
+        s[3] = s[3] << 11 | s[3] >>> 21
+        return r
+    }
+}
+
+const XOSHIRO256_JUMP = [
+    [0x180ec6d3, 0x3cfd0aba], [0xd5a61266, 0xf0c9392c], [0xa9582618, 0xe03fc9aa], [0x39abdc45, 0x29b1661c],
+]
+
+/**
+ * xoshiro256++ 1.0 by David Blackman and Sebastiano Vigna (2019): 64-bit outputs
+ * `rotl(s0 + s3, 23) + s0` from a 256-bit state, period 2^256 - 1. Implemented with 32-bit halves,
+ * without BigInt. `random()` takes the top 53 bits of one output; 32-bit draws use the low half
+ * of an output and then its high half. `jump()` advances 2^128 outputs.
+ *
+ * Reference: Blackman and Vigna, "Scrambled linear pseudorandom number generators",
+ * ACM Transactions on Mathematical Software 47(4), 2021, https://doi.org/10.1145/3460772;
+ * code at https://prng.di.unimi.it/xoshiro256plusplus.c
+ *
+ * @example
+ * const rng = createGenerator(1, 'xoshiro256++')
+ * rng.random()
+ * const [a, b] = [new Xoshiro256PlusPlus(7), new Xoshiro256PlusPlus(7).jump()] // disjoint streams
+ */
+export class Xoshiro256PlusPlus extends BitGenerator {
+    /**
+     * @param {number|bigint|string|number[]} [seed] - Seed. Random if omitted.
+     */
+    constructor(seed) {
+        super()
+        const words = seed === undefined || seed === null ? entropy(8) : seedToWords(seed)
+        // s holds the four 64-bit words as [hi0, lo0, hi1, lo1, hi2, lo2, hi3, lo3]
+        this.s = expandSeed(words, 8)
+        if (this.s.every((w) => w === 0)) {
+            this.s[7] = 1
+        }
+        this.hasUint32 = false
+        this.uinteger = 0
+        this.gauss = null
+        this.outHi = 0
+        this.outLo = 0
+    }
+
+    get name() {
+        return 'xoshiro256++'
+    }
+
+    /**
+     * Advances the state and leaves the 64-bit output in `outHi`, `outLo`.
+     * @private
+     */
+    next() {
+        const s = this.s
+        // result = rotl(s0 + s3, 23) + s0
+        const lo = s[1] + s[7] >>> 0
+        const hi = s[0] + s[6] + (lo < s[1] ? 1 : 0) >>> 0
+        const rhi = (hi << 23 | lo >>> 9) >>> 0
+        const rlo = (lo << 23 | hi >>> 9) >>> 0
+        const outLo = rlo + s[1] >>> 0
+        this.outHi = rhi + s[0] + (outLo < rlo ? 1 : 0) >>> 0
+        this.outLo = outLo
+        // t = s1 << 17
+        const thi = s[2] << 17 | s[3] >>> 15
+        const tlo = s[3] << 17
+        s[4] ^= s[0]
+        s[5] ^= s[1]
+        s[6] ^= s[2]
+        s[7] ^= s[3]
+        s[2] ^= s[4]
+        s[3] ^= s[5]
+        s[0] ^= s[6]
+        s[1] ^= s[7]
+        s[4] ^= thi
+        s[5] ^= tlo
+        // s3 = rotl(s3, 45): swap the halves, then rotate by 13
+        const h = s[7]
+        const l = s[6]
+        s[6] = (h << 13 | l >>> 19) >>> 0
+        s[7] = (l << 13 | h >>> 19) >>> 0
+        for (let i = 0; i < 6; i++) {
+            s[i] >>>= 0
+        }
+    }
+
+    /** @returns {number[]} Next 64-bit output as [hi, lo] unsigned 32-bit numbers. */
+    nextUint64Parts() {
+        this.next()
+        return [this.outHi, this.outLo]
+    }
+
+    /** @returns {bigint} Next unsigned 64-bit output. */
+    nextUint64() {
+        this.next()
+        return BigInt(this.outHi) << 32n | BigInt(this.outLo)
+    }
+
+    nextUint32() {
+        if (this.hasUint32) {
+            this.hasUint32 = false
+            return this.uinteger
+        }
+        this.next()
+        this.hasUint32 = true
+        this.uinteger = this.outHi
+        return this.outLo
+    }
+
+    random() {
+        this.next()
+        return (this.outHi * 2097152 + (this.outLo >>> 11)) / TWO_POW_53
+    }
+
+    nextUint53() {
+        this.next()
+        return this.outHi * 2097152 + (this.outLo >>> 11)
+    }
+
+    /**
+     * Advances the stream by 2^128 outputs. Calling `jump` on clones yields
+     * 2^128 non-overlapping sub-streams, useful for parallel simulations.
+     * @returns {this}
+     */
+    jump() {
+        const acc = [0, 0, 0, 0, 0, 0, 0, 0]
+        for (const [hi, lo] of XOSHIRO256_JUMP) {
+            for (const word of [lo, hi]) {
+                for (let b = 0; b < 32; b++) {
+                    if (word & 1 << b) {
+                        for (let i = 0; i < 8; i++) {
+                            acc[i] ^= this.s[i]
+                        }
+                    }
+                    this.next()
+                }
+            }
+        }
+        this.s = acc.map((x) => x >>> 0)
+        this.hasUint32 = false
+        this.gauss = null
+        return this
+    }
+
+    getState() {
+        return {
+            bitGenerator: this.name, state: this.s.slice(), hasUint32: this.hasUint32,
+            uinteger: this.uinteger, gauss: this.gauss,
+        }
+    }
+
+    setState(state) {
+        if (!state || !Array.isArray(state.state) || state.state.length !== 8) {
+            throw new Error('Invalid xoshiro256++ state.')
+        }
+        this.s = state.state.map((x) => x >>> 0)
+        this.hasUint32 = Boolean(state.hasUint32)
+        this.uinteger = state.uinteger >>> 0
         this.gauss = state.gauss ?? null
     }
 }
@@ -516,6 +702,8 @@ export class FunctionBitGenerator extends BitGenerator {
 export const BIT_GENERATORS = {
     'xoshiro128**': Xoshiro128StarStar,
     xoshiro128: Xoshiro128StarStar,
+    'xoshiro128++': Xoshiro128PlusPlus,
+    'xoshiro256++': Xoshiro256PlusPlus,
     pcg32: PCG32,
     mt19937: MT19937,
 }
@@ -533,7 +721,8 @@ export function registerBitGenerator(name, ctor) {
 /**
  * Creates a bit generator by name.
  *
- * @param {string} [name='xoshiro128**'] - One of `'xoshiro128**'`, `'pcg32'`, `'mt19937'`, `'pcg64'`.
+ * @param {string} [name='xoshiro128**'] - One of `'xoshiro128**'`, `'xoshiro128++'`, `'xoshiro256++'`,
+ *   `'pcg32'`, `'mt19937'`, `'pcg64'`, `'pcg64dxsm'`, `'sfc64'`, `'philox'`.
  * @param {number|bigint|string|number[]} [seed] - Seed. Random if omitted.
  * @returns {BitGenerator}
  */

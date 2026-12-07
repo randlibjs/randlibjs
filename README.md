@@ -123,6 +123,7 @@ rng.run(() => someCodeUsingTheGlobalFunctions())  // redirect global functions t
 | Bit generator | Name | Notes |
 |---|---|---|
 | `Xoshiro128StarStar` | `'xoshiro128**'` | Default. Fast 32-bit arithmetic, period 2^128 − 1, `jump()` for 2^64 non-overlapping streams |
+| `Xoshiro128PlusPlus`, `Xoshiro256PlusPlus` | `'xoshiro128++'`, `'xoshiro256++'` | The `++` scramblers of the same family (Blackman and Vigna, 2021). xoshiro256++ has 64-bit outputs without BigInt, period 2^256 − 1, `jump()` by 2^128 |
 | `PCG32` | `'pcg32'` | Bit-identical to the reference `pcg32_random_r`, 2^63 selectable streams |
 | `MT19937` | `'mt19937'` | Mersenne Twister with numpy `RandomState` seeding |
 | `PCG64` | `'pcg64'` | numpy's default generator with `SeedSequence` seeding and `advance()` |

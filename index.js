@@ -5,6 +5,8 @@ export { seed, setRandomSource, getState, setState } from './src/functions/seed.
 export {
     BitGenerator,
     Xoshiro128StarStar,
+    Xoshiro128PlusPlus,
+    Xoshiro256PlusPlus,
     PCG32,
     MT19937,
     FunctionBitGenerator,
