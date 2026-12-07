@@ -144,3 +144,29 @@ describe('SFC64, Philox and PCG64DXSM (numpy bit generators)', async () => {
     expect(wrap.counter.map(String)).toEqual(['0', '1', '0', '0'])
   })
 })
+
+describe('random(size, { dtype: "float32" }) reproduces numpy Generator.random(dtype=np.float32) (#52)', () => {
+  // numpy 2.4.6: np.random.Generator(np.random.<BitGenerator>(42)).random(5, dtype=np.float32)
+  test.each([
+    ['pcg64', [0.08925092220306396, 0.7739560008049011, 0.6545714735984802, 0.4388784170150757, 0.43301522731781006]],
+    ['sfc64', [0.24540334939956665, 0.5299360156059265, 0.4273233413696289, 0.37824898958206177, 0.6091288328170776]],
+    ['philox', [0.9252124428749084, 0.08607763051986694, 0.1406564712524414, 0.14155727624893188, 0.40745532512664795]],
+    ['pcg64dxsm', [0.5562024116516113, 0.668400764465332, 0.3302779197692871, 0.006805002689361572, 0.01600360870361328]],
+  ])('%s', (name, expected) => {
+    expect(createGenerator(42, name).random(5, { dtype: 'float32' })).toEqual(expected)
+    expect(Array.from(createGenerator(42, name).random(new Float32Array(5), { dtype: 'float32' }))).toEqual(expected)
+  })
+
+  test('float32 and float64 draws interleave as numpy (buffered 32-bit halves)', () => {
+    const g = createGenerator(7, 'pcg64')
+    g.random(null, { dtype: 'float32' })
+    expect(g.random()).toBe(0.8972138009695755)
+    expect(g.random(3, { dtype: 'float32' })).toEqual([0.6250954270362854, 0.5782924294471741, 0.7756856679916382])
+  })
+
+  test('values are exact float32 in [0, 1) and dtype is validated', () => {
+    const v = createGenerator(1).random(10000, { dtype: 'float32' })
+    expect(v.every((x) => x >= 0 && x < 1 && Math.fround(x) === x)).toBe(true)
+    expect(() => random(3, { dtype: 'float16' })).toThrow(/dtype/)
+  })
+})
