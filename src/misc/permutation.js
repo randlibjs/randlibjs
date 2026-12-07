@@ -113,16 +113,25 @@ function cartesian(dims) {
     return out
 }
 
+const FLOAT32_BELOW_ONE = 1 - 2 ** -24
+
+// A float64 draw that stays below 1 once stored in a Float32Array (#50): doubles from
+// 1 - 2^-25 upward round to 1.0 in float32, so they are stored as 1 - 2^-24 instead.
+function randBelowOneAsFloat32() {
+    const u = rand()
+    return Math.fround(u) < 1 ? u : FLOAT32_BELOW_ONE
+}
+
 /**
  * Returns uniformly distributed floats in the half-open interval [0, 1)
- * (numpy's `random` / `random_sample`).
+ * (numpy's `random` / `random_sample`). Values stored in a Float32Array are always below 1.
  *
  * @param {number|Array|ArrayBufferView|null} [size=null] - Output shape.
  * @returns {number|Array}
  */
 export function random(size = null) {
     if (size === null || size === undefined) return rand()
-    return baseGenerator(rand, size)
+    return baseGenerator(size instanceof Float32Array ? randBelowOneAsFloat32 : rand, size)
 }
 
 /**

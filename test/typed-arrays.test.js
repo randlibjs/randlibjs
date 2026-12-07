@@ -61,3 +61,21 @@ describe('typed-array output', () => {
         expect(() => R.dirichlet([1, 1], new Float64Array(2))).toThrow(/univariate/)
     })
 })
+
+describe('Float32Array output of random() stays below 1 (#50)', () => {
+    test('a double that rounds to 1 in float32 is stored as the largest float32 below 1', () => {
+        const top = 1 - 2 ** -53
+        const rng = R.createGenerator(new R.FunctionBitGenerator(() => top))
+        const out = rng.random(new Float32Array(3))
+        expect(Array.from(out)).toEqual([1 - 2 ** -24, 1 - 2 ** -24, 1 - 2 ** -24])
+        expect(R.createGenerator(new R.FunctionBitGenerator(() => 0.25)).random(new Float32Array(1))[0]).toBe(0.25)
+    })
+
+    test('the stream position is unchanged by the clamp', () => {
+        const a = R.createGenerator(5)
+        const b = R.createGenerator(5)
+        a.random(new Float32Array(1000))
+        b.random(1000)
+        expect(a.random()).toBe(b.random())
+    })
+})
