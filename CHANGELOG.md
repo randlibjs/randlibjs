@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `random()` into a `Float32Array` could store exactly 1 (about once in 3·10⁷ values), because doubles
+  from 1 − 2⁻²⁵ upward round to 1 in float32. Those values are now stored as 1 − 2⁻²⁴; the stream is
+  unchanged (#50).
+
+### Added
+
+- `xoshiro128++` and `xoshiro256++` bit generators (Blackman and Vigna, 2021), with `jump()` (#51).
+- `random(size, { dtype: 'float32' })`: exact float32 values from 24 bits of one 32-bit draw, equal to
+  numpy's `Generator.random(dtype=np.float32)` with the numpy bit generators (#52).
+- `scripts/stream.mjs` writes raw generator output for PractRand and TestU01 (#53).
+- `npm run bench` reports the median and interquartile range and compares against a saved baseline (#54).
+
 ## [2.2.3] - 2026-11-25
 
 ### Fixed

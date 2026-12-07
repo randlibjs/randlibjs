@@ -254,9 +254,195 @@ export class Xoshiro128StarStar extends BitGenerator {
 
     setState(state) {
         if (!state || !Array.isArray(state.state) || state.state.length !== 4) {
-            throw new Error('Invalid xoshiro128** state.')
+            throw new Error(`Invalid ${this.name} state.`)
         }
         this.s = state.state.map((x) => x >>> 0)
+        this.gauss = state.gauss ?? null
+    }
+}
+
+/**
+ * xoshiro128++ 1.0 by David Blackman and Sebastiano Vigna (2019): the xoshiro128 linear engine
+ * with the `++` scrambler, `rotl(s0 + s3, 7) + s0`. Period 2^128 - 1; `jump()` advances 2^64 steps.
+ *
+ * Reference: Blackman and Vigna, "Scrambled linear pseudorandom number generators",
+ * ACM Transactions on Mathematical Software 47(4), 2021, https://doi.org/10.1145/3460772;
+ * code at https://prng.di.unimi.it/xoshiro128plusplus.c
+ *
+ * @example
+ * createGenerator(1, 'xoshiro128++').random()
+ */
+export class Xoshiro128PlusPlus extends Xoshiro128StarStar {
+    get name() {
+        return 'xoshiro128++'
+    }
+
+    nextUint32() {
+        const s = this.s
+        const sum = s[0] + s[3] >>> 0
+        const r = (sum &lt;&lt; 7 | sum >>> 25) + s[0] >>> 0
+        const t = s[1] &lt;&lt; 9
+        s[2] ^= s[0]
+        s[3] ^= s[1]
+        s[1] ^= s[2]
+        s[0] ^= s[3]
+        s[2] ^= t
+        s[3] = s[3] &lt;&lt; 11 | s[3] >>> 21
+        return r
+    }
+}
+
+const XOSHIRO256_JUMP = [
+    [0x180ec6d3, 0x3cfd0aba], [0xd5a61266, 0xf0c9392c], [0xa9582618, 0xe03fc9aa], [0x39abdc45, 0x29b1661c],
+]
+
+/**
+ * xoshiro256++ 1.0 by David Blackman and Sebastiano Vigna (2019): 64-bit outputs
+ * `rotl(s0 + s3, 23) + s0` from a 256-bit state, period 2^256 - 1. Implemented with 32-bit halves,
+ * without BigInt. `random()` takes the top 53 bits of one output; 32-bit draws use the low half
+ * of an output and then its high half. `jump()` advances 2^128 outputs.
+ *
+ * Reference: Blackman and Vigna, "Scrambled linear pseudorandom number generators",
+ * ACM Transactions on Mathematical Software 47(4), 2021, https://doi.org/10.1145/3460772;
+ * code at https://prng.di.unimi.it/xoshiro256plusplus.c
+ *
+ * @example
+ * const rng = createGenerator(1, 'xoshiro256++')
+ * rng.random()
+ * const [a, b] = [new Xoshiro256PlusPlus(7), new Xoshiro256PlusPlus(7).jump()] // disjoint streams
+ */
+export class Xoshiro256PlusPlus extends BitGenerator {
+    /**
+     * @param {number|bigint|string|number[]} [seed] - Seed. Random if omitted.
+     */
+    constructor(seed) {
+        super()
+        const words = seed === undefined || seed === null ? entropy(8) : seedToWords(seed)
+        // s holds the four 64-bit words as [hi0, lo0, hi1, lo1, hi2, lo2, hi3, lo3]
+        this.s = expandSeed(words, 8)
+        if (this.s.every((w) => w === 0)) {
+            this.s[7] = 1
+        }
+        this.hasUint32 = false
+        this.uinteger = 0
+        this.gauss = null
+        this.outHi = 0
+        this.outLo = 0
+    }
+
+    get name() {
+        return 'xoshiro256++'
+    }
+
+    /**
+     * Advances the state and leaves the 64-bit output in `outHi`, `outLo`.
+     * @private
+     */
+    next() {
+        const s = this.s
+        // result = rotl(s0 + s3, 23) + s0
+        const lo = s[1] + s[7] >>> 0
+        const hi = s[0] + s[6] + (lo &lt; s[1] ? 1 : 0) >>> 0
+        const rhi = (hi &lt;&lt; 23 | lo >>> 9) >>> 0
+        const rlo = (lo &lt;&lt; 23 | hi >>> 9) >>> 0
+        const outLo = rlo + s[1] >>> 0
+        this.outHi = rhi + s[0] + (outLo &lt; rlo ? 1 : 0) >>> 0
+        this.outLo = outLo
+        // t = s1 &lt;&lt; 17
+        const thi = s[2] &lt;&lt; 17 | s[3] >>> 15
+        const tlo = s[3] &lt;&lt; 17
+        s[4] ^= s[0]
+        s[5] ^= s[1]
+        s[6] ^= s[2]
+        s[7] ^= s[3]
+        s[2] ^= s[4]
+        s[3] ^= s[5]
+        s[0] ^= s[6]
+        s[1] ^= s[7]
+        s[4] ^= thi
+        s[5] ^= tlo
+        // s3 = rotl(s3, 45): swap the halves, then rotate by 13
+        const h = s[7]
+        const l = s[6]
+        s[6] = (h &lt;&lt; 13 | l >>> 19) >>> 0
+        s[7] = (l &lt;&lt; 13 | h >>> 19) >>> 0
+        for (let i = 0; i &lt; 6; i++) {
+            s[i] >>>= 0
+        }
+    }
+
+    /** @returns {number[]} Next 64-bit output as [hi, lo] unsigned 32-bit numbers. */
+    nextUint64Parts() {
+        this.next()
+        return [this.outHi, this.outLo]
+    }
+
+    /** @returns {bigint} Next unsigned 64-bit output. */
+    nextUint64() {
+        this.next()
+        return BigInt(this.outHi) &lt;&lt; 32n | BigInt(this.outLo)
+    }
+
+    nextUint32() {
+        if (this.hasUint32) {
+            this.hasUint32 = false
+            return this.uinteger
+        }
+        this.next()
+        this.hasUint32 = true
+        this.uinteger = this.outHi
+        return this.outLo
+    }
+
+    random() {
+        this.next()
+        return (this.outHi * 2097152 + (this.outLo >>> 11)) / TWO_POW_53
+    }
+
+    nextUint53() {
+        this.next()
+        return this.outHi * 2097152 + (this.outLo >>> 11)
+    }
+
+    /**
+     * Advances the stream by 2^128 outputs. Calling `jump` on clones yields
+     * 2^128 non-overlapping sub-streams, useful for parallel simulations.
+     * @returns {this}
+     */
+    jump() {
+        const acc = [0, 0, 0, 0, 0, 0, 0, 0]
+        for (const [hi, lo] of XOSHIRO256_JUMP) {
+            for (const word of [lo, hi]) {
+                for (let b = 0; b &lt; 32; b++) {
+                    if (word &amp; 1 &lt;&lt; b) {
+                        for (let i = 0; i &lt; 8; i++) {
+                            acc[i] ^= this.s[i]
+                        }
+                    }
+                    this.next()
+                }
+            }
+        }
+        this.s = acc.map((x) => x >>> 0)
+        this.hasUint32 = false
+        this.gauss = null
+        return this
+    }
+
+    getState() {
+        return {
+            bitGenerator: this.name, state: this.s.slice(), hasUint32: this.hasUint32,
+            uinteger: this.uinteger, gauss: this.gauss,
+        }
+    }
+
+    setState(state) {
+        if (!state || !Array.isArray(state.state) || state.state.length !== 8) {
+            throw new Error('Invalid xoshiro256++ state.')
+        }
+        this.s = state.state.map((x) => x >>> 0)
+        this.hasUint32 = Boolean(state.hasUint32)
+        this.uinteger = state.uinteger >>> 0
         this.gauss = state.gauss ?? null
     }
 }
@@ -544,6 +730,8 @@ export class FunctionBitGenerator extends BitGenerator {
 export const BIT_GENERATORS = {
     'xoshiro128**': Xoshiro128StarStar,
     xoshiro128: Xoshiro128StarStar,
+    'xoshiro128++': Xoshiro128PlusPlus,
+    'xoshiro256++': Xoshiro256PlusPlus,
     pcg32: PCG32,
     mt19937: MT19937,
 }
@@ -561,7 +749,8 @@ export function registerBitGenerator(name, ctor) {
 /**
  * Creates a bit generator by name.
  *
- * @param {string} [name='xoshiro128**'] - One of `'xoshiro128**'`, `'pcg32'`, `'mt19937'`, `'pcg64'`.
+ * @param {string} [name='xoshiro128**'] - One of `'xoshiro128**'`, `'xoshiro128++'`, `'xoshiro256++'`,
+ *   `'pcg32'`, `'mt19937'`, `'pcg64'`, `'pcg64dxsm'`, `'sfc64'`, `'philox'`.
  * @param {number|bigint|string|number[]} [seed] - Seed. Random if omitted.
  * @returns {BitGenerator}
  */
@@ -582,13 +771,13 @@ export function createBitGenerator(name = 'xoshiro128**', seed) {
 </div>
 
 <nav>
-    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-bit-generators.html">bit-generators</a></li><li><a href="module-bootstrap.html">bootstrap</a></li><li><a href="module-copulas.html">copulas</a></li><li><a href="module-extra-distributions.html">extra-distributions</a></li><li><a href="module-linalg.html">linalg</a></li><li><a href="module-logo.html">logo</a></li><li><a href="module-numpy-bitgens.html">numpy-bitgens</a></li><li><a href="module-numpy-compat.html">numpy-compat</a></li><li><a href="module-processes.html">processes</a></li><li><a href="module-qmc.html">qmc</a></li><li><a href="module-random-matrices.html">random-matrices</a></li><li><a href="module-special.html">special</a></li><li><a href="module-stats.html">stats</a></li></ul><h3>Namespaces</h3><ul><li><a href="module-qmc-qmc.html">qmc</a></li><li><a href="module-stats-stats.html">stats</a></li></ul><h3>Classes</h3><ul><li><a href="Generator.html">Generator</a></li><li><a href="module-bit-generators.BitGenerator.html">BitGenerator</a></li><li><a href="module-bit-generators.FunctionBitGenerator.html">FunctionBitGenerator</a></li><li><a href="module-bit-generators.MT19937.html">MT19937</a></li><li><a href="module-bit-generators.PCG32.html">PCG32</a></li><li><a href="module-bit-generators.Xoshiro128StarStar.html">Xoshiro128StarStar</a></li><li><a href="module-extra-distributions.AliasTable.html">AliasTable</a></li><li><a href="module-numpy-bitgens.NumpyBitGenerator64.html">NumpyBitGenerator64</a></li><li><a href="module-numpy-bitgens.PCG64DXSM.html">PCG64DXSM</a></li><li><a href="module-numpy-bitgens.Philox.html">Philox</a></li><li><a href="module-numpy-bitgens.SFC64.html">SFC64</a></li><li><a href="module-numpy-compat.PCG64.html">PCG64</a></li><li><a href="module-numpy-compat.SeedSequence.html">SeedSequence</a></li><li><a href="module-qmc.Halton.html">Halton</a></li><li><a href="module-qmc.LatinHypercube.html">LatinHypercube</a></li><li><a href="module-qmc.PoissonDisk.html">PoissonDisk</a></li><li><a href="module-qmc.Sobol.html">Sobol</a></li><li><a href="module-qmc-QMCEngine.html">QMCEngine</a></li><li><a href="module-stats-base.ContinuousDistribution.html">ContinuousDistribution</a></li><li><a href="module-stats-base.DiscreteDistribution.html">DiscreteDistribution</a></li><li><a href="module-stats-families.BetaBinomial.html">BetaBinomial</a></li><li><a href="module-stats-families.BetaPrime.html">BetaPrime</a></li><li><a href="module-stats-families.Burr12.html">Burr12</a></li><li><a href="module-stats-families.Chi.html">Chi</a></li><li><a href="module-stats-families.ExGaussian.html">ExGaussian</a></li><li><a href="module-stats-families.Frechet.html">Frechet</a></li><li><a href="module-stats-families.GeneralizedExtremeValue.html">GeneralizedExtremeValue</a></li><li><a href="module-stats-families.GeneralizedPareto.html">GeneralizedPareto</a></li><li><a href="module-stats-families.HalfNormal.html">HalfNormal</a></li><li><a href="module-stats-families.InverseGamma.html">InverseGamma</a></li><li><a href="module-stats-families.Kumaraswamy.html">Kumaraswamy</a></li><li><a href="module-stats-families.Levy.html">Levy</a></li><li><a href="module-stats-families.LogLogistic.html">LogLogistic</a></li><li><a href="module-stats-families.LogSeries.html">LogSeries</a></li><li><a href="module-stats-families.LogUniform.html">LogUniform</a></li><li><a href="module-stats-families.Maxwell.html">Maxwell</a></li><li><a href="module-stats-families.Nakagami.html">Nakagami</a></li><li><a href="module-stats-families.NoncentralChisquare.html">NoncentralChisquare</a></li><li><a href="module-stats-families.NoncentralF.html">NoncentralF</a></li><li><a href="module-stats-families.PowerLaw.html">PowerLaw</a></li><li><a href="module-stats-families.Semicircle.html">Semicircle</a></li><li><a href="module-stats-families.Skellam.html">Skellam</a></li><li><a href="module-stats-families.SkewNormal.html">SkewNormal</a></li><li><a href="module-stats-families.VonMises.html">VonMises</a></li><li><a href="module-stats-families.Wald.html">Wald</a></li><li><a href="module-stats-families.Zipf.html">Zipf</a></li><li><a href="module-stats-tests.GaussianKde.html">GaussianKde</a></li><li><a href="module-stats-DiscreteMixture.html">DiscreteMixture</a></li><li><a href="module-stats-Mixture.html">Mixture</a></li></ul><h3>Global</h3><ul><li><a href="global.html#baseGenerator">baseGenerator</a></li><li><a href="global.html#bernoulli">bernoulli</a></li><li><a href="global.html#beta">beta</a></li><li><a href="global.html#betaPair">betaPair</a></li><li><a href="global.html#betaSample">betaSample</a></li><li><a href="global.html#binomial">binomial</a></li><li><a href="global.html#binomialBtpe">binomialBtpe</a></li><li><a href="global.html#binomialSample">binomialSample</a></li><li><a href="global.html#bytes">bytes</a></li><li><a href="global.html#cauchy">cauchy</a></li><li><a href="global.html#chisquare">chisquare</a></li><li><a href="global.html#choice">choice</a></li><li><a href="global.html#choleskyDecomposition">choleskyDecomposition</a></li><li><a href="global.html#createGenerator">createGenerator</a></li><li><a href="global.html#defaultRng">defaultRng</a></li><li><a href="global.html#dirichlet">dirichlet</a></li><li><a href="global.html#erfc">erfc</a></li><li><a href="global.html#exponential">exponential</a></li><li><a href="global.html#f">f</a></li><li><a href="global.html#gamma">gamma</a></li><li><a href="global.html#geometric">geometric</a></li><li><a href="global.html#getRandomGenerator">getRandomGenerator</a></li><li><a href="global.html#getState">getState</a></li><li><a href="global.html#gumbel">gumbel</a></li><li><a href="global.html#hypergeometric">hypergeometric</a></li><li><a href="global.html#hypergeometricSample">hypergeometricSample</a></li><li><a href="global.html#integers">integers</a></li><li><a href="global.html#inverseNormalCDF">inverseNormalCDF</a></li><li><a href="global.html#laplace">laplace</a></li><li><a href="global.html#logFactorial">logFactorial</a></li><li><a href="global.html#logGamma">logGamma</a></li><li><a href="global.html#logistic">logistic</a></li><li><a href="global.html#lognormal">lognormal</a></li><li><a href="global.html#logseries">logseries</a></li><li><a href="global.html#lomax">lomax</a></li><li><a href="global.html#mapShape2">mapShape2</a></li><li><a href="global.html#mixture">mixture</a></li><li><a href="global.html#multinomial">multinomial</a></li><li><a href="global.html#multivariate">multivariate</a></li><li><a href="global.html#multivariateHypergeometric">multivariateHypergeometric</a></li><li><a href="global.html#multivariateNormal">multivariateNormal</a></li><li><a href="global.html#multivariateTriangular">multivariateTriangular</a></li><li><a href="global.html#multivariateUniform">multivariateUniform</a></li><li><a href="global.html#negativeBinomial">negativeBinomial</a></li><li><a href="global.html#noncentralChisquare">noncentralChisquare</a></li><li><a href="global.html#noncentralF">noncentralF</a></li><li><a href="global.html#normal">normal</a></li><li><a href="global.html#normalCDF">normalCDF</a></li><li><a href="global.html#pareto">pareto</a></li><li><a href="global.html#permutation">permutation</a></li><li><a href="global.html#permuted">permuted</a></li><li><a href="global.html#poisson">poisson</a></li><li><a href="global.html#poissonSample">poissonSample</a></li><li><a href="global.html#power">power</a></li><li><a href="global.html#randString">randString</a></li><li><a href="global.html#randint">randint</a></li><li><a href="global.html#random">random</a></li><li><a href="global.html#randomLoggam">randomLoggam</a></li><li><a href="global.html#rayleigh">rayleigh</a></li><li><a href="global.html#seed">seed</a></li><li><a href="global.html#setRandomSource">setRandomSource</a></li><li><a href="global.html#setState">setState</a></li><li><a href="global.html#shuffle">shuffle</a></li><li><a href="global.html#standardCauchy">standardCauchy</a></li><li><a href="global.html#standardExponential">standardExponential</a></li><li><a href="global.html#standardGamma">standardGamma</a></li><li><a href="global.html#standardNormal">standardNormal</a></li><li><a href="global.html#standardT">standardT</a></li><li><a href="global.html#studentT">studentT</a></li><li><a href="global.html#triangular">triangular</a></li><li><a href="global.html#uniform">uniform</a></li><li><a href="global.html#vonmises">vonmises</a></li><li><a href="global.html#wald">wald</a></li><li><a href="global.html#weibull">weibull</a></li><li><a href="global.html#zipf">zipf</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-bit-generators.html">bit-generators</a></li><li><a href="module-bootstrap.html">bootstrap</a></li><li><a href="module-copulas.html">copulas</a></li><li><a href="module-extra-distributions.html">extra-distributions</a></li><li><a href="module-linalg.html">linalg</a></li><li><a href="module-logo.html">logo</a></li><li><a href="module-numpy-bitgens.html">numpy-bitgens</a></li><li><a href="module-numpy-compat.html">numpy-compat</a></li><li><a href="module-processes.html">processes</a></li><li><a href="module-qmc.html">qmc</a></li><li><a href="module-random-matrices.html">random-matrices</a></li><li><a href="module-special.html">special</a></li><li><a href="module-stats.html">stats</a></li></ul><h3>Namespaces</h3><ul><li><a href="module-qmc-qmc.html">qmc</a></li><li><a href="module-stats-stats.html">stats</a></li></ul><h3>Classes</h3><ul><li><a href="Generator.html">Generator</a></li><li><a href="module-bit-generators.BitGenerator.html">BitGenerator</a></li><li><a href="module-bit-generators.FunctionBitGenerator.html">FunctionBitGenerator</a></li><li><a href="module-bit-generators.MT19937.html">MT19937</a></li><li><a href="module-bit-generators.PCG32.html">PCG32</a></li><li><a href="module-bit-generators.Xoshiro128PlusPlus.html">Xoshiro128PlusPlus</a></li><li><a href="module-bit-generators.Xoshiro128StarStar.html">Xoshiro128StarStar</a></li><li><a href="module-bit-generators.Xoshiro256PlusPlus.html">Xoshiro256PlusPlus</a></li><li><a href="module-extra-distributions.AliasTable.html">AliasTable</a></li><li><a href="module-numpy-bitgens.NumpyBitGenerator64.html">NumpyBitGenerator64</a></li><li><a href="module-numpy-bitgens.PCG64DXSM.html">PCG64DXSM</a></li><li><a href="module-numpy-bitgens.Philox.html">Philox</a></li><li><a href="module-numpy-bitgens.SFC64.html">SFC64</a></li><li><a href="module-numpy-compat.PCG64.html">PCG64</a></li><li><a href="module-numpy-compat.SeedSequence.html">SeedSequence</a></li><li><a href="module-qmc.Halton.html">Halton</a></li><li><a href="module-qmc.LatinHypercube.html">LatinHypercube</a></li><li><a href="module-qmc.PoissonDisk.html">PoissonDisk</a></li><li><a href="module-qmc.Sobol.html">Sobol</a></li><li><a href="module-qmc-QMCEngine.html">QMCEngine</a></li><li><a href="module-stats-base.ContinuousDistribution.html">ContinuousDistribution</a></li><li><a href="module-stats-base.DiscreteDistribution.html">DiscreteDistribution</a></li><li><a href="module-stats-families.BetaBinomial.html">BetaBinomial</a></li><li><a href="module-stats-families.BetaPrime.html">BetaPrime</a></li><li><a href="module-stats-families.Burr12.html">Burr12</a></li><li><a href="module-stats-families.Chi.html">Chi</a></li><li><a href="module-stats-families.ExGaussian.html">ExGaussian</a></li><li><a href="module-stats-families.Frechet.html">Frechet</a></li><li><a href="module-stats-families.GeneralizedExtremeValue.html">GeneralizedExtremeValue</a></li><li><a href="module-stats-families.GeneralizedPareto.html">GeneralizedPareto</a></li><li><a href="module-stats-families.HalfNormal.html">HalfNormal</a></li><li><a href="module-stats-families.InverseGamma.html">InverseGamma</a></li><li><a href="module-stats-families.Kumaraswamy.html">Kumaraswamy</a></li><li><a href="module-stats-families.Levy.html">Levy</a></li><li><a href="module-stats-families.LogLogistic.html">LogLogistic</a></li><li><a href="module-stats-families.LogSeries.html">LogSeries</a></li><li><a href="module-stats-families.LogUniform.html">LogUniform</a></li><li><a href="module-stats-families.Maxwell.html">Maxwell</a></li><li><a href="module-stats-families.Nakagami.html">Nakagami</a></li><li><a href="module-stats-families.NoncentralChisquare.html">NoncentralChisquare</a></li><li><a href="module-stats-families.NoncentralF.html">NoncentralF</a></li><li><a href="module-stats-families.PowerLaw.html">PowerLaw</a></li><li><a href="module-stats-families.Semicircle.html">Semicircle</a></li><li><a href="module-stats-families.Skellam.html">Skellam</a></li><li><a href="module-stats-families.SkewNormal.html">SkewNormal</a></li><li><a href="module-stats-families.VonMises.html">VonMises</a></li><li><a href="module-stats-families.Wald.html">Wald</a></li><li><a href="module-stats-families.Zipf.html">Zipf</a></li><li><a href="module-stats-tests.GaussianKde.html">GaussianKde</a></li><li><a href="module-stats-DiscreteMixture.html">DiscreteMixture</a></li><li><a href="module-stats-Mixture.html">Mixture</a></li></ul><h3>Global</h3><ul><li><a href="global.html#baseGenerator">baseGenerator</a></li><li><a href="global.html#bernoulli">bernoulli</a></li><li><a href="global.html#beta">beta</a></li><li><a href="global.html#betaPair">betaPair</a></li><li><a href="global.html#betaSample">betaSample</a></li><li><a href="global.html#binomial">binomial</a></li><li><a href="global.html#binomialBtpe">binomialBtpe</a></li><li><a href="global.html#binomialSample">binomialSample</a></li><li><a href="global.html#bytes">bytes</a></li><li><a href="global.html#cauchy">cauchy</a></li><li><a href="global.html#chisquare">chisquare</a></li><li><a href="global.html#choice">choice</a></li><li><a href="global.html#choleskyDecomposition">choleskyDecomposition</a></li><li><a href="global.html#createGenerator">createGenerator</a></li><li><a href="global.html#defaultRng">defaultRng</a></li><li><a href="global.html#dirichlet">dirichlet</a></li><li><a href="global.html#erfc">erfc</a></li><li><a href="global.html#exponential">exponential</a></li><li><a href="global.html#f">f</a></li><li><a href="global.html#gamma">gamma</a></li><li><a href="global.html#geometric">geometric</a></li><li><a href="global.html#getRandomGenerator">getRandomGenerator</a></li><li><a href="global.html#getState">getState</a></li><li><a href="global.html#gumbel">gumbel</a></li><li><a href="global.html#hypergeometric">hypergeometric</a></li><li><a href="global.html#hypergeometricSample">hypergeometricSample</a></li><li><a href="global.html#integers">integers</a></li><li><a href="global.html#inverseNormalCDF">inverseNormalCDF</a></li><li><a href="global.html#laplace">laplace</a></li><li><a href="global.html#logFactorial">logFactorial</a></li><li><a href="global.html#logGamma">logGamma</a></li><li><a href="global.html#logistic">logistic</a></li><li><a href="global.html#lognormal">lognormal</a></li><li><a href="global.html#logseries">logseries</a></li><li><a href="global.html#lomax">lomax</a></li><li><a href="global.html#mapShape2">mapShape2</a></li><li><a href="global.html#mixture">mixture</a></li><li><a href="global.html#multinomial">multinomial</a></li><li><a href="global.html#multivariate">multivariate</a></li><li><a href="global.html#multivariateHypergeometric">multivariateHypergeometric</a></li><li><a href="global.html#multivariateNormal">multivariateNormal</a></li><li><a href="global.html#multivariateTriangular">multivariateTriangular</a></li><li><a href="global.html#multivariateUniform">multivariateUniform</a></li><li><a href="global.html#negativeBinomial">negativeBinomial</a></li><li><a href="global.html#noncentralChisquare">noncentralChisquare</a></li><li><a href="global.html#noncentralF">noncentralF</a></li><li><a href="global.html#normal">normal</a></li><li><a href="global.html#normalCDF">normalCDF</a></li><li><a href="global.html#pareto">pareto</a></li><li><a href="global.html#permutation">permutation</a></li><li><a href="global.html#permuted">permuted</a></li><li><a href="global.html#poisson">poisson</a></li><li><a href="global.html#poissonSample">poissonSample</a></li><li><a href="global.html#power">power</a></li><li><a href="global.html#randString">randString</a></li><li><a href="global.html#randint">randint</a></li><li><a href="global.html#random">random</a></li><li><a href="global.html#randomLoggam">randomLoggam</a></li><li><a href="global.html#rayleigh">rayleigh</a></li><li><a href="global.html#seed">seed</a></li><li><a href="global.html#setRandomSource">setRandomSource</a></li><li><a href="global.html#setState">setState</a></li><li><a href="global.html#shuffle">shuffle</a></li><li><a href="global.html#standardCauchy">standardCauchy</a></li><li><a href="global.html#standardExponential">standardExponential</a></li><li><a href="global.html#standardGamma">standardGamma</a></li><li><a href="global.html#standardNormal">standardNormal</a></li><li><a href="global.html#standardT">standardT</a></li><li><a href="global.html#studentT">studentT</a></li><li><a href="global.html#triangular">triangular</a></li><li><a href="global.html#uniform">uniform</a></li><li><a href="global.html#vonmises">vonmises</a></li><li><a href="global.html#wald">wald</a></li><li><a href="global.html#weibull">weibull</a></li><li><a href="global.html#zipf">zipf</a></li></ul>
 </nav>
 
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Wed Nov 25 2026 14:13:20 GMT+0100 (hora estándar de Europa central)
+    Documentation generated by <a href="https://github.com/jsdoc/jsdoc">JSDoc 4.0.5</a> on Mon Dec 07 2026 11:13:10 GMT+0100 (hora estándar de Europa central)
 </footer>
 
 <script> prettyPrint(); </script>
