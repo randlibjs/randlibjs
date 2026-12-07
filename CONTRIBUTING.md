@@ -56,6 +56,20 @@ the reference values from Python on every change to make sure the fixtures are r
 numpy from `scripts/parity/requirements.txt` (pinned with hashes, bumped by Dependabot to every new
 numpy release).
 
+## Performance
+
+`npm run bench` prints the median and interquartile range of several runs for each bit generator
+and sampler. Before and after a change that may affect speed:
+
+```bash
+npm run bench -- --json before.json      # on the base branch
+npm run bench -- --compare before.json   # on your branch; exit status 1 on a clear slowdown
+```
+
+A case counts as slower only when its median fell by more than `--threshold` (default 0.15) and
+the interquartile ranges do not overlap. Laptop timings can vary by 20-40 % between runs, so
+compare on the same idle machine and Node version, and rerun before reporting a slowdown.
+
 ## Statistical test batteries
 
 `scripts/stream.mjs` writes the raw 32-bit output of any bit generator to stdout as little-endian

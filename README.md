@@ -328,7 +328,7 @@ permutationTest(control, treatment).pvalue
 
 ## Performance
 
-Rough throughput on Node 22 (`node scripts/benchmark.mjs`), in millions of samples per second (range of three runs on one laptop):
+Rough throughput on Node 22 (`npm run bench`), in millions of samples per second (range of three runs on one laptop):
 
 | | random | integers | normal | exponential | gamma | poisson | binomial |
 |---|---|---|---|---|---|---|---|
