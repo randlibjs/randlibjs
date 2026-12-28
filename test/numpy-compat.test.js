@@ -84,7 +84,7 @@ describe('numpy Generator distribution parity (pcg64)', () => {
   // np.random.default_rng(42) drawing, in order, the same calls as below
   test('normal, exponential, gamma, beta, binomial, poisson, chisquare', () => {
     const g = createGenerator(42, 'pcg64')
-    // bit-identical: ziggurat normal, binomial (inversion and BTPE), Poisson (PTRS)
+    // bit-identical: ziggurat normal, binomial (inversion and BTPE), Poisson (P1971)
     expect(g.standardNormal(3)).toEqual([0.30471707975443135, -1.0399841062404955, 0.7504511958064572])
     const close = (actual, expected) => actual.forEach((v, i) => expect(Math.abs(v - expected[i])).toBeLessThanOrEqual(4e-15 * Math.abs(expected[i])))
     // equal up to last-bit differences of Math.log/pow versus C's libm
@@ -168,5 +168,39 @@ describe('random(size, { dtype: "float32" }) reproduces numpy Generator.random(d
     const v = createGenerator(1).random(10000, { dtype: 'float32' })
     expect(v.every((x) => x >= 0 && x < 1 && Math.fround(x) === x)).toBe(true)
     expect(() => random(3, { dtype: 'float16' })).toThrow(/dtype/)
+  })
+})
+
+describe('sampler corrections of numpy 2.4 to 2.6 (3.0)', () => {
+  const sum = (xs) => xs.reduce((a, b) => a + b, 0)
+  const close = (actual, expected, tolerance) => actual.forEach((v, i) =>
+    expect(Math.abs(v / expected[i] - 1)).toBeLessThanOrEqual(tolerance))
+
+  // The corrected Stirling series changes this stream from draw 4666 onwards.
+  test('binomial BTPE follows numpy >= 2.5', () => {
+    const x = createGenerator(42, 'pcg64').binomial(500, 0.5, 5000)
+    expect(x.slice(4660, 4672)).toEqual([265, 267, 261, 237, 267, 251, 245, 263, 261, 236, 269, 236])
+    expect(sum(x)).toBe(1249497)
+  })
+
+  test('binomial BTPE regression state of numpy (gh-31238)', () => {
+    const g = createGenerator(0, 'pcg64')
+    g.setState({ ...g.getState(), state: '339225526786748945562563845880185242573', inc: '114135179160287400024908587472913682319' })
+    expect(g.binomial(500, 0.5)).toBe(238)
+  })
+
+  // 1 - 1e-16 rounds to 1 - 2^-53, so log(1 - p) is 11 % off; log1p(-p) is exact.
+  test('binomial with a tiny p follows numpy >= 2.4', () => {
+    expect(sum(createGenerator(42, 'pcg64').binomial(1e15, 1e-16, 20000))).toBe(2013)
+    expect(sum(createGenerator(42).binomial(1e15, 5e-17, 20000))).toBeGreaterThan(0)
+  })
+
+  // numpy.random.RandomState keeps its old formulas on purpose, so mt19937 does too
+  test('mt19937 still reproduces RandomState', () => {
+    const g = () => createGenerator(42, 'mt19937')
+    expect(sum(g().binomial(500, 0.5, 20000))).toBe(4999481)
+    expect(sum(g().binomial(1e15, 1e-16, 20000))).toBe(1971)
+    expect(g().poisson(1e15, 5)).toEqual([1000000022000035, 999999963719928, 999999934415903, 1000000009096922, 1000000034480080])
+    close(g().wald(1e6, 1, 4), [4.053057637065649, 52.30394526734017, 18.238257325720042, 18.240814824821427], 1e-12)
   })
 })

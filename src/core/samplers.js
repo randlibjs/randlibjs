@@ -16,6 +16,16 @@ function usesLegacy(source) {
 }
 
 /**
+ * True for MT19937, which reproduces `numpy.random.RandomState`. numpy froze the binomial,
+ * Poisson and Wald formulas of RandomState when it corrected them in `Generator`
+ * (numpy 2.4 to 2.6), so those samplers keep the old formulas for this bit generator only.
+ * @private
+ */
+function isRandomState() {
+    return getSource().name === 'mt19937'
+}
+
+/**
  * Standard normal deviate. Uses numpy's 256-layer ziggurat (bit-identical to
  * `default_rng(seed).standard_normal()` with PCG64, except that the rare draws from the
  * tail, |x| > 3.654, go through `log1p` and can differ from numpy in the last bit), or
@@ -300,7 +310,8 @@ export function binomialSample(n, p) {
 
 function binomialInversion(n, p) {
     const q = 1 - p
-    const qn = Math.exp(n * Math.log(q))
+    // log1p keeps the digits of a tiny p that 1 - p rounds away
+    const qn = Math.exp(n * (isRandomState() ? Math.log(q) : Math.log1p(-p)))
     const np = n * p
     const bound = Math.min(n, np + 10 * Math.sqrt(np * q + 1))
     let x = 0
@@ -318,6 +329,12 @@ function binomialInversion(n, p) {
         }
     }
     return x
+}
+
+/** Stirling correction of the BTPE acceptance test, with leading coefficient `c`. @private */
+function btpeCorrection(c, x) {
+    const x2 = x * x
+    return (c - (462 - (132 - (99 - 140 / x2) / x2) / x2) / x2) / x / 166320
 }
 
 const btpeCache = { n: -1, p: -1 }
@@ -389,15 +406,12 @@ function binomialBtpe(n, p) {
         const f1 = m + 1
         const z = n + 1 - m
         const w = n - y + 1
-        const x2 = x1 * x1
-        const f2 = f1 * f1
-        const z2 = z * z
-        const w2 = w * w
-        const bound = xm * Math.log(f1 / x1) + (n - m + 0.5) * Math.log(z / w) + (y - m) * Math.log(w * r / (x1 * q)) +
-            (13680 - (462 - (132 - (99 - 140 / f2) / f2) / f2) / f2) / f1 / 166320 +
-            (13680 - (462 - (132 - (99 - 140 / z2) / z2) / z2) / z2) / z / 166320 +
-            (13680 - (462 - (132 - (99 - 140 / x2) / x2) / x2) / x2) / x1 / 166320 +
-            (13680 - (462 - (132 - (99 - 140 / w2) / w2) / w2) / w2) / w / 166320
+        const base = xm * Math.log(f1 / x1) + (n - m + 0.5) * Math.log(z / w) + (y - m) * Math.log(w * r / (x1 * q))
+        // The published algorithm adds the last two terms, and numpy < 2.5 also had 13680 for
+        // 13860 (numpy gh-31238). RandomState keeps both errors.
+        const bound = isRandomState()
+            ? base + btpeCorrection(13680, f1) + btpeCorrection(13680, z) + btpeCorrection(13680, x1) + btpeCorrection(13680, w)
+            : base + btpeCorrection(13860, f1) + btpeCorrection(13860, z) - btpeCorrection(13860, x1) - btpeCorrection(13860, w)
         if (A > bound) continue
         return y
     }
