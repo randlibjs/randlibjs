@@ -18,7 +18,7 @@ let failures = 0
 let values = 0
 for (const s of streams) {
     const rng = createGenerator(s.seed, s.bitGenerator)
-    const actual = [].concat(rng[s.method](...s.args))
+    const actual = [rng[s.method](...s.args)].flat(Infinity)
     const bad = s.values.findIndex((expected, i) => {
         const a = actual[i]
         if (s.mode === 'exact') return a !== expected
