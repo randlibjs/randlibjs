@@ -1,6 +1,6 @@
 // Property-based tests (fast-check): invariants that must hold for any parameters and seeds.
 import { describe, test, expect } from 'vitest'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { createGenerator, seed, getState, setState, random, stats, choice, shuffle } from '../index.js'
 
 const BIT_GENERATORS = ['xoshiro128**', 'pcg32', 'mt19937', 'pcg64', 'pcg64dxsm', 'sfc64', 'philox']
