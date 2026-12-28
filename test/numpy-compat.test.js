@@ -195,6 +195,22 @@ describe('sampler corrections of numpy 2.4 to 2.6 (3.0)', () => {
     expect(sum(createGenerator(42).binomial(1e15, 5e-17, 20000))).toBeGreaterThan(0)
   })
 
+  test('poisson with a large lambda follows numpy >= 2.6', () => {
+    expect(createGenerator(42, 'pcg64').poisson(1e15, 6)).toEqual([1000000026733235, 1000000038765643,
+      999999950411381, 1000000025236309, 999999958714002, 999999988278723])
+    expect(createGenerator(42, 'pcg64').poisson(1e12, 620).slice(610, 618)).toEqual([999999730161, 1000000438430,
+      1000000385722, 999999805535, 1000000096881, 1000002556230, 1000000608552, 1000001541478])
+  })
+
+  test('poisson variance stays equal to lambda up to 1e15', () => {
+    const n = 200000
+    const d = createGenerator(5).poisson(1e15, n).map((v) => v - 1e15)
+    const mean = sum(d) / n
+    const variance = sum(d.map((v) => (v - mean) ** 2)) / n
+    // standard error sqrt(2 / n) = 0.0032; it was 1.038 before
+    expect(Math.abs(variance / 1e15 - 1)).toBeLessThan(0.016)
+  })
+
   // numpy.random.RandomState keeps its old formulas on purpose, so mt19937 does too
   test('mt19937 still reproduces RandomState', () => {
     const g = () => createGenerator(42, 'mt19937')

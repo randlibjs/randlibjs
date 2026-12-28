@@ -246,9 +246,65 @@ export function betaSample(a, b) {
     return betaPair(a, b)[0]
 }
 
+// log(n!) - log(sqrt(2 pi n) (n / e)^n) for n < 16
+const STIRLING_ERROR = [0, 0.08106146679532726, 0.0413406959554093, 0.02767792568499834, 0.020790672103765093,
+    0.01664469118982119, 0.013876128823070748, 0.01189670994589177, 0.010411265261972096, 0.009255462182712733,
+    0.00833056343336287, 0.00757367548795184, 0.00694284010720953, 0.006408994188004207, 0.005951370112758848,
+    0.005554733551962801]
+
+/** Stirling series error of log(n!), as numpy's `random_stirlerr`. @private */
+function stirlingError(n) {
+    if (n < 16) {
+        return STIRLING_ERROR[n]
+    }
+    const n2 = n * n
+    if (n > 500) {
+        return (1 / 12 - 1 / 360 / n2) / n
+    }
+    if (n > 80) {
+        return (1 / 12 - (1 / 360 - 1 / 1260 / n2) / n2) / n
+    }
+    if (n > 35) {
+        return (1 / 12 - (1 / 360 - (1 / 1260 - 1 / 1680 / n2) / n2) / n2) / n
+    }
+    return (1 / 12 - (1 / 360 - (1 / 1260 - (1 / 1680 - 1 / 1188 / n2) / n2) / n2) / n2) / n
+}
+
+/** x log(x / m) + m - x without cancellation for x near m, as numpy's `random_bd0`. @private */
+function devianceTerm(x, m) {
+    if (Math.abs(x - m) >= 0.1 * (x + m)) {
+        return x * Math.log(x / m) + m - x
+    }
+    let v = (x - m) / (x + m)
+    let sum = (x - m) * (x - m) / (x + m)
+    let term = 2 * x * v
+    v *= v
+    for (let j = 1; ; j++) {
+        term *= v
+        const next = sum + term / (2 * j + 1)
+        if (next === sum) {
+            return next
+        }
+        sum = next
+    }
+}
+
+/**
+ * log P(X = k) of a Poisson distribution. The direct formula subtracts terms of order
+ * k log(lam) and loses all precision for lam ~ 1e15; this is the saddle point form numpy
+ * uses since 2.6 (numpy gh-32026).
+ * @private
+ */
+function poissonLogPmf(k, lam) {
+    if (k === 0) {
+        return -lam
+    }
+    return -stirlingError(k) - devianceTerm(k, lam) - 0.9189385332046727 - 0.5 * Math.log(k)
+}
+
 /**
  * Poisson deviate. Multiplication method for lam < 10, otherwise the
- * PTRS transformed rejection method of Hörmann (1993), exact for any lam.
+ * PTRS transformed rejection method of Hörmann (1993), accurate for any lam.
  * @param {number} lam
  * @returns {number}
  */
@@ -266,8 +322,8 @@ export function poissonSample(lam) {
         }
         return k
     }
+    const legacy = isRandomState()
     const slam = Math.sqrt(lam)
-    const loglam = Math.log(lam)
     const b = 0.931 + 2.53 * slam
     const a = -0.059 + 0.02483 * b
     const invalpha = 1.1239 + 1.1328 / (b - 3.4)
@@ -283,7 +339,8 @@ export function poissonSample(lam) {
         if (k < 0 || us < 0.013 && v > us) {
             continue
         }
-        if (Math.log(v) + Math.log(invalpha) - Math.log(a / (us * us) + b) <= -lam + k * loglam - randomLoggam(k + 1)) {
+        const logPmf = legacy ? -lam + k * Math.log(lam) - randomLoggam(k + 1) : poissonLogPmf(k, lam)
+        if (Math.log(v) + Math.log(invalpha) - Math.log(a / (us * us) + b) <= logPmf) {
             return k
         }
     }
