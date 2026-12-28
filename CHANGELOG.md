@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Planned as 3.0.0, because the fixes below change seeded streams.
+
+### Fixed
+
+- `binomial` with a large n·p used a wrong correction in the BTPE acceptance test: a sign error from the
+  published algorithm and a digit-swap typo from numpy (`13680` for `13860`). The error of the log
+  probability was about 1.4·10⁻³ at n = 500. Same fix as numpy 2.5.
+- `binomial` with a tiny p lost the digits of p: `binomial(5e10, 5e-17)` always returned 0. Same fix as numpy 2.4.
+- `poisson` with a very large lambda had too much variance (0.9 % at 10¹⁴, 3.8 % at 10¹⁵). Same fix as numpy 2.6.
+- `wald` with a mean much larger than the scale lost precision: `wald(1e9, 2.25)` returned 0 in about half of the
+  draws and negative values in 0.2 %. It uses a form without cancellation, more precise than the one of numpy 2.4.
+
+### Changed
+
+- **Breaking:** for the same seed, `binomial`, `poisson` and `wald` can return other values, and so can the functions
+  built on them: `multinomial`, `betaBinomial`, `negativeBinomial`, `skellam`, `noncentralChisquare`, `noncentralF`,
+  Poisson processes and the matching `stats` families. After the first draw that differs, the rest of that stream
+  differs too. The `'mt19937'` generator keeps the previous formulas and streams, flaws included, because it
+  reproduces numpy's `RandomState`, which keeps them as well.
+- With `'pcg64'`, `'pcg64dxsm'`, `'sfc64'` and `'philox'`, `binomial` follows numpy 2.5 and later, and `poisson` with a
+  very large lambda follows numpy 2.6 (checked with 2.6.0rc1).
+- The numpy parity check draws streams of up to 50,000 values, long enough to notice corrections like these, and covers
+  `RandomState` binomial, Poisson and Wald.
+
 ## [2.3.0] - 2026-12-07
 
 ### Fixed

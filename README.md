@@ -143,6 +143,10 @@ standardNormal(3)   // [0.4967141530112327, -0.13826430117118466, 0.647688538100
                     // === np.random.RandomState(42).standard_normal(3)
 ```
 
+numpy corrects its samplers from time to time, which changes their streams. `binomial` follows numpy 2.5 and later, and
+`poisson` with a very large lambda (from about 10¹²) numpy 2.6. `'mt19937'` keeps the older formulas of `RandomState`,
+including their loss of precision for extreme parameters: prefer another generator for those.
+
 ## Distributions
 
 ### Continuous
