@@ -211,6 +211,18 @@ describe('sampler corrections of numpy 2.4 to 2.6 (3.0)', () => {
     expect(Math.abs(variance / 1e15 - 1)).toBeLessThan(0.016)
   })
 
+  // mpmath, 60 digits, from the normals and uniforms of default_rng(42)
+  test('wald keeps full precision when mean >> scale', () => {
+    close(createGenerator(42, 'pcg64').wald(1e9, 2.25, 5), [24.231979996245634, 3.995191552316994, 0.5910882317896121, 137.6721628625775, 7970.713304717016], 1e-14)
+    close(createGenerator(42, 'pcg64').wald(1e4, 1, 5), [10.746634092966998, 1.7750104039064714, 0.26269207913641185, 60.45012061446806, 2171.239103774982], 1e-14)
+    expect(createGenerator(1).wald(1e9, 2.25, 100000).every((v) => v > 0)).toBe(true)
+  })
+
+  test('wald returns the mean when scale / normal^2 overflows', () => {
+    const g = createGenerator(1)
+    expect(g.wald(1e-300, 1e10, 100).every((v) => Math.abs(v / 1e-300 - 1) < 1e-12)).toBe(true)
+  })
+
   // numpy.random.RandomState keeps its old formulas on purpose, so mt19937 does too
   test('mt19937 still reproduces RandomState', () => {
     const g = () => createGenerator(42, 'mt19937')

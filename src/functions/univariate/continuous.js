@@ -5,6 +5,7 @@ import {
     standardGamma as sGamma,
     betaSample,
     poissonSample,
+    waldSample,
 } from '../../core/samplers.js'
 import { baseGenerator } from '../base-generator.js'
 import { assertNumber, assertPositive, assertNonNegative, assertFinite } from '../util/validate.js'
@@ -280,14 +281,7 @@ export function power(a, size = null) {
 export function wald(mean, scale, size = null) {
     assertPositive('mean', mean)
     assertPositive('scale', scale)
-    return baseGenerator(() => {
-        const mu2l = mean / (2 * scale)
-        let y = sNormal()
-        y = mean * y * y
-        const x = mean + mu2l * (y - Math.sqrt(4 * scale * y + y * y))
-        const u = rand()
-        return u <= mean / (mean + x) ? x : mean * mean / x
-    }, size)
+    return baseGenerator(() => waldSample(mean, scale), size)
 }
 
 /**
