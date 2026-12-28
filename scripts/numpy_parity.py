@@ -40,6 +40,32 @@ CASES = [
     ("standardGamma", [3.2, 200], "standard_gamma", [3.2, 200], "ulp"),
     ("beta", [2, 3, 100], "beta", [2, 3, 100], "ulp"),
     ("chisquare", [4, 100], "chisquare", [4, 100], "ulp"),
+    ("binomial", [10**15, 1e-16, 2000], "binomial", [10**15, 1e-16, 2000], "exact"),
+    ("negativeBinomial", [10, 0.4, 200], "negative_binomial", [10, 0.4, 200], "exact"),
+    ("multinomial", [500, [0.5, 0.5], 200], "multinomial", [500, [0.5, 0.5], 200], "exact"),
+    ("wald", [3, 2, 200], "wald", [3, 2, 200], "ulp"),
+]
+
+# Rejection steps where numpy corrected its formulas change about one draw in thousands, so
+# only long streams notice a difference. Drawn with a single seed to keep the file small.
+LONG_CASES = [
+    ("binomial", [500, 0.5, 50000], "binomial", [500, 0.5, 50000], "exact"),
+    ("binomial", [1000, 0.3, 50000], "binomial", [1000, 0.3, 50000], "exact"),
+    ("poisson", [55, 50000], "poisson", [55, 50000], "exact"),
+]
+if np.lib.NumpyVersion(np.__version__) >= "2.6.0rc1":
+    # numpy 2.6 evaluates the Poisson probability without cancellation; older versions
+    # draw other values for a large lambda
+    LONG_CASES.append(("poisson", [10**12, 5000], "poisson", [10**12, 5000], "exact"))
+    LONG_CASES.append(("poisson", [10**15, 5000], "poisson", [10**15, 5000], "exact"))
+
+# RandomState keeps the formulas from before those corrections
+RANDOM_STATE_CASES = [
+    ("binomial", [500, 0.5, 50000], "exact"),
+    ("binomial", [10**15, 1e-16, 2000], "exact"),
+    ("poisson", [55, 50000], "exact"),
+    ("poisson", [10**15, 5000], "exact"),
+    ("wald", [3, 2, 200], "ulp"),
 ]
 
 
@@ -47,20 +73,25 @@ def main():
     out = {"numpy": np.__version__, "streams": []}
     for name, cls in BIT_GENERATORS.items():
         for seed in SEEDS:
-            for method, args, np_method, np_args, mode in CASES:
+            for method, args, np_method, np_args, mode in CASES + (LONG_CASES if seed == 42 else []):
                 rng = np.random.Generator(cls(seed))
                 kwargs = np_args[-1] if isinstance(np_args[-1], dict) else {}
                 positional = np_args[:-1] if kwargs else np_args
                 values = getattr(rng, np_method)(*positional, **kwargs)
                 out["streams"].append({
                     "bitGenerator": name, "seed": seed, "method": method, "args": args,
-                    "mode": mode, "values": [v.item() for v in values],
+                    "mode": mode, "values": np.ravel(values).tolist(),
                 })
     # legacy RandomState(seed) with the Mersenne Twister
     for seed in SEEDS[:4]:
         out["streams"].append({
             "bitGenerator": "mt19937", "seed": seed, "method": "random", "args": [500],
             "mode": "exact", "values": np.random.RandomState(seed).random_sample(500).tolist(),
+        })
+    for method, args, mode in RANDOM_STATE_CASES:
+        out["streams"].append({
+            "bitGenerator": "mt19937", "seed": 42, "method": method, "args": args,
+            "mode": mode, "values": getattr(np.random.RandomState(42), method)(*args).tolist(),
         })
     json.dump(out, sys.stdout)
 
