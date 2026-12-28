@@ -246,6 +246,29 @@ export function betaSample(a, b) {
     return betaPair(a, b)[0]
 }
 
+/**
+ * Wald (inverse Gaussian) deviate, Michael-Schucany-Haas transformation.
+ *
+ * The smaller root of the transformation, mean + mean / (2 scale) (y - sqrt(4 scale y + y^2)),
+ * cancels when mean >> scale and could return 0 or negative values. With t = 4 scale / y it
+ * equals mean t / (1 + sqrt(1 + t))^2, which has no subtraction.
+ * @param {number} mean
+ * @param {number} scale
+ * @returns {number}
+ */
+export function waldSample(mean, scale) {
+    const z = standardNormal()
+    const y = mean * z * z
+    if (isRandomState()) {
+        const x = mean + mean / (2 * scale) * (y - Math.sqrt(4 * scale * y + y * y))
+        return rand() <= mean / (mean + x) ? x : mean * mean / x
+    }
+    const t = 4 * scale / y
+    const d = 1 + Math.sqrt(1 + t)
+    const x = t === Infinity ? mean : mean * (t / d / d)
+    return rand() <= mean / (mean + x) ? x : mean * (mean / x)
+}
+
 // log(n!) - log(sqrt(2 pi n) (n / e)^n) for n < 16
 const STIRLING_ERROR = [0, 0.08106146679532726, 0.0413406959554093, 0.02767792568499834, 0.020790672103765093,
     0.01664469118982119, 0.013876128823070748, 0.01189670994589177, 0.010411265261972096, 0.009255462182712733,
