@@ -12,6 +12,9 @@ updates:
       # signatures); revisit when its JS declaration emit matches 5.x.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
+      # fast-check 5 needs Node 22.12; CI also tests Node 20.
+      - dependency-name: fast-check
+        update-types: ['version-update:semver-major']
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
