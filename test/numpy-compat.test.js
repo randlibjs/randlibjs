@@ -233,7 +233,7 @@ describe('sampler corrections of numpy 2.4 to 2.6 (3.0)', () => {
   })
 })
 
-describe('invalid states', () => {
+describe('invalid states and negative arguments', () => {
   const NAMES = ['xoshiro128**', 'xoshiro128++', 'xoshiro256++', 'pcg32', 'mt19937', 'pcg64', 'pcg64dxsm', 'sfc64', 'philox']
   // a snapshot of another point of another stream, so that a partial restore is visible
   const other = (name) => {
@@ -288,5 +288,24 @@ describe('invalid states', () => {
     }
     expect(at(0)).toEqual([4194449, 1284266036])
     expect(at(624)).toEqual([1791095845, 4282876139])
+  })
+
+  test('Philox advance accepts negative steps, as numpy', async () => {
+    const { Philox } = await import('../index.js')
+    const raw = (g) => Array.from({ length: 3 }, () => String(g.nextUint64()))
+    expect(raw(new Philox(42).advance(-1))).toEqual(['8325030314314475915', '9740503905916979327', '14661952272905906144'])
+    const g = new Philox(42)
+    for (let i = 0; i < 8; i++) g.nextUint64()
+    expect(raw(g.advance(-1))).toEqual(['3138981475030020977', '9349039075912046124', '6107599588486284256'])
+    expect(raw(new Philox(42).advance(2n ** 70n).advance(-(2n ** 70n)))).toEqual(raw(new Philox(42)))
+  })
+
+  test('SeedSequence.spawn validates n', () => {
+    const s = new SeedSequence(1)
+    expect(s.spawn(0)).toEqual([])
+    for (const n of [-1, 1.5, NaN, '2', undefined]) {
+      expect(() => s.spawn(n)).toThrow(/non-negative integer/)
+    }
+    expect(s.nChildrenSpawned).toBe(0)
   })
 })

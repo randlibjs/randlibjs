@@ -180,11 +180,11 @@ export class Philox extends NumpyBitGenerator64 {
 
     /**
      * Advances the counter by `delta` blocks (4 outputs each), as numpy `advance`.
-     * @param {number|bigint} delta
+     * @param {number|bigint} delta - Integer; a negative one moves back. Taken modulo 2^256.
      * @returns {this}
      */
     advance(delta) {
-        let carry = BigInt(delta)
+        let carry = BigInt.asUintN(256, BigInt(delta))
         for (let i = 0; i < 4 && carry > 0n; i++) {
             const sum = this.counter[i] + (carry & M64)
             this.counter[i] = sum & M64
