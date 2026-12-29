@@ -6,7 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-Planned as 3.0.0, because the fixes below change seeded streams.
+A major version because the corrected samplers change seeded streams. The API is the same: code that does not depend on
+the exact values of a seed needs no changes. To keep the old values, stay on 2.3.0.
 
 ### Fixed
 
@@ -32,7 +33,7 @@ Planned as 3.0.0, because the fixes below change seeded streams.
   differs too. The `'mt19937'` generator keeps the previous formulas and streams, flaws included, because it
   reproduces numpy's `RandomState`, which keeps them as well.
 - With `'pcg64'`, `'pcg64dxsm'`, `'sfc64'` and `'philox'`, `binomial` follows numpy 2.5 and later, and `poisson` with a
-  very large lambda follows numpy 2.6 (checked with 2.6.0rc1).
+  very large lambda follows numpy 2.6 (checked with 2.6.0).
 - The numpy parity check draws streams of up to 50,000 values, long enough to notice corrections like these, and covers
   `RandomState` binomial, Poisson and Wald.
 

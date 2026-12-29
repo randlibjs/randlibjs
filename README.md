@@ -42,18 +42,18 @@ const { seed, normal } = require('randlibjs')                       // CommonJS
 ### Browser (CDN)
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/randlibjs@2/dist/randlib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/randlibjs@3/dist/randlib.min.js"></script>
 <script>
   randlib.seed(12345)
   console.log(randlib.normal(0, 1, 10))
 </script>
 ```
 
-The bundle is also available from `https://unpkg.com/randlibjs@2/dist/randlib.min.js`. You can use it as an ES module too:
+The bundle is also available from `https://unpkg.com/randlibjs@3/dist/randlib.min.js`. You can use it as an ES module too:
 
 ```html
 <script type="module">
-  import { normal } from 'https://cdn.jsdelivr.net/npm/randlibjs@2/dist/randlib.mjs'
+  import { normal } from 'https://cdn.jsdelivr.net/npm/randlibjs@3/dist/randlib.mjs'
 </script>
 ```
 
