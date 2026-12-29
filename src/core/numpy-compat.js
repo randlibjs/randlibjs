@@ -140,10 +140,13 @@ export class SeedSequence {
 
     /**
      * Creates `n` independent child sequences (numpy `spawn`).
-     * @param {number} n
+     * @param {number} n - Number of children, a non-negative integer.
      * @returns {SeedSequence[]}
      */
     spawn(n) {
+        if (!Number.isInteger(n) || n < 0) {
+            throw new Error('n must be a non-negative integer.')
+        }
         return Array.from({ length: n }, () => new SeedSequence(this.entropy, [...this.spawnKey, this.nChildrenSpawned++]))
     }
 }
