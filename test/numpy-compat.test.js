@@ -232,3 +232,61 @@ describe('sampler corrections of numpy 2.4 to 2.6 (3.0)', () => {
     close(g().wald(1e6, 1, 4), [4.053057637065649, 52.30394526734017, 18.238257325720042, 18.240814824821427], 1e-12)
   })
 })
+
+describe('invalid states', () => {
+  const NAMES = ['xoshiro128**', 'xoshiro128++', 'xoshiro256++', 'pcg32', 'mt19937', 'pcg64', 'pcg64dxsm', 'sfc64', 'philox']
+  // a snapshot of another point of another stream, so that a partial restore is visible
+  const other = (name) => {
+    const g = createGenerator(2, name)
+    g.random(5)
+    return g.getState()
+  }
+  const rejects = (name, change) => {
+    const g = createGenerator(1, name)
+    g.random(3)
+    const before = g.getState()
+    expect(() => g.setState({ ...other(name), ...change })).toThrow()
+    expect(g.getState()).toEqual(before)
+    expect(g.random(10)).toEqual(createGenerator(1, name).random(13).slice(3))
+  }
+
+  test.each([
+    ['pcg64', { inc: 'x' }], ['pcg64', { state: 'x' }],
+    ['pcg64dxsm', { inc: 'x' }], ['pcg64dxsm', { state: 'x' }],
+    ['sfc64', { state: ['1', '2', '3', 'x'] }],
+    ['philox', { key: ['1', 'x'] }], ['philox', { buffer: ['1', '2', '3', 'x'] }],
+    ['philox', { key: ['1'] }], ['philox', { counter: ['1', '2', '3'] }], ['philox', { buffer: ['1'] }],
+    ['pcg32', { state: [1] }], ['pcg32', { inc: [1] }],
+  ])('%s: a failed setState(%j) leaves the generator unchanged', (name, change) => rejects(name, change))
+
+  // numpy: "state position must be between 0 and 624"
+  test.each([-1, 625, 1.5, NaN, '3', undefined])('mt19937 rejects index %s', (index) => rejects('mt19937', { index }))
+
+  // numpy: "buffer_pos must be between 1 and 4"
+  test.each([-1, 0, 5, 1.5, NaN, '3'])('philox rejects bufferPos %s', (bufferPos) => rejects('philox', { bufferPos }))
+
+  test('every position a generator can reach is still accepted', () => {
+    for (const [name, draws] of [['mt19937', 1300], ['philox', 12]]) {
+      const g = createGenerator(3, name).bitGenerator
+      for (let i = 0; i < draws; i++) {
+        const copy = g.clone()
+        expect(copy.nextUint32()).toBe(g.nextUint32())
+      }
+    }
+    for (const name of NAMES) {
+      const g = createGenerator(4, name)
+      g.setState(JSON.parse(JSON.stringify(other(name))))
+      expect(g.getState()).toEqual(other(name))
+    }
+  })
+
+  test('mt19937 at the limits of index matches numpy', () => {
+    const at = (index) => {
+      const g = createGenerator(1, 'mt19937').bitGenerator
+      g.setState({ ...g.getState(), index })
+      return [g.nextUint32(), g.nextUint32()]
+    }
+    expect(at(0)).toEqual([4194449, 1284266036])
+    expect(at(624)).toEqual([1791095845, 4282876139])
+  })
+})

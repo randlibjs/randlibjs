@@ -518,7 +518,7 @@ export class PCG32 extends BitGenerator {
     }
 
     setState(state) {
-        if (!state || !Array.isArray(state.state) || !Array.isArray(state.inc)) {
+        if (state?.state?.length !== 2 || state.inc?.length !== 2) {
             throw new Error('Invalid pcg32 state.')
         }
         ;[this.hi, this.lo] = state.state.map((x) => x >>> 0)
@@ -646,6 +646,9 @@ export class MT19937 extends BitGenerator {
     setState(state) {
         if (!state || !Array.isArray(state.state) || state.state.length !== MT_N) {
             throw new Error('Invalid mt19937 state.')
+        }
+        if (!Number.isInteger(state.index) || state.index < 0 || state.index > MT_N) {
+            throw new Error('Invalid mt19937 state: index must be an integer from 0 to 624.')
         }
         this.mt = Uint32Array.from(state.state)
         this.index = state.index

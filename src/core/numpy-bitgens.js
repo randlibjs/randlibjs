@@ -207,13 +207,19 @@ export class Philox extends NumpyBitGenerator64 {
     }
 
     setState(state) {
-        if (!state || !Array.isArray(state.counter) || !Array.isArray(state.key)) {
+        const { counter, key, buffer = [0, 0, 0, 0], bufferPos = 4 } = state ?? {}
+        if (counter?.length !== 4 || key?.length !== 2 || buffer.length !== 4) {
             throw new Error('Invalid philox state.')
         }
-        this.counter = state.counter.map((v) => BigInt(v) & M64)
-        this.key = state.key.map((v) => BigInt(v) & M64)
-        this.buffer = (state.buffer ?? [0, 0, 0, 0]).map((v) => BigInt(v) & M64)
-        this.bufferPos = state.bufferPos ?? 4
+        if (!Number.isInteger(bufferPos) || bufferPos < 1 || bufferPos > 4) {
+            throw new Error('Invalid philox state: bufferPos must be an integer from 1 to 4.')
+        }
+        // convert everything before assigning, so that an invalid snapshot changes nothing
+        const [c, k, b] = [counter, key, buffer].map((words) => words.map((v) => BigInt(v) & M64))
+        this.counter = c
+        this.key = k
+        this.buffer = b
+        this.bufferPos = bufferPos
         this.restoreBase(state)
     }
 }
@@ -274,8 +280,10 @@ export class PCG64DXSM extends NumpyBitGenerator64 {
         if (!state || state.state === undefined || state.inc === undefined) {
             throw new Error('Invalid pcg64dxsm state.')
         }
-        this.state = BigInt(state.state) & M128
-        this.inc = BigInt(state.inc) & M128
+        // convert everything before assigning, so that an invalid snapshot changes nothing
+        const [value, inc] = [BigInt(state.state), BigInt(state.inc)]
+        this.state = value & M128
+        this.inc = inc & M128
         this.restoreBase(state)
     }
 }
