@@ -373,8 +373,10 @@ export class PCG64 extends BitGenerator {
         if (!state || state.state === undefined || state.inc === undefined) {
             throw new Error('Invalid pcg64 state.')
         }
-        this.state = BigInt(state.state) & MASK128
-        this.inc = BigInt(state.inc) & MASK128
+        // convert everything before assigning, so that an invalid snapshot changes nothing
+        const [value, inc] = [BigInt(state.state), BigInt(state.inc)]
+        this.state = value
+        this.inc = inc
         this.hasUint32 = Boolean(state.hasUint32)
         this.uinteger = state.uinteger >>> 0
         this.gauss = state.gauss ?? null
