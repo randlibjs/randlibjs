@@ -17,6 +17,12 @@ Planned as 3.0.0, because the fixes below change seeded streams.
 - `poisson` with a very large lambda had too much variance (0.9 % at 10¹⁴, 3.8 % at 10¹⁵). Same fix as numpy 2.6.
 - `wald` with a mean much larger than the scale lost precision: `wald(1e9, 2.25)` returned 0 in about half of the
   draws and negative values in 0.2 %. It uses a form without cancellation, more precise than the one of numpy 2.4.
+- `setState` with an invalid snapshot could leave `pcg64`, `pcg64dxsm` and `philox` partly updated. It now throws
+  without changing the generator.
+- `setState` rejects an `mt19937` index outside 0 to 624, a `philox` buffer position outside 1 to 4, and `pcg32` and
+  `philox` arrays of the wrong length. Some of them produced zeros. numpy rejects the same positions.
+- `Philox.advance` with a negative number moves back, as numpy. It did nothing.
+- `SeedSequence.spawn` throws for a negative or fractional number of children, as numpy.
 
 ### Changed
 
