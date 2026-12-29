@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.0.0] - 2026-12-29
 
 A major version because the corrected samplers change seeded streams. The API is the same: code that does not depend on
 the exact values of a seed needs no changes. To keep the old values, stay on 2.3.0.
