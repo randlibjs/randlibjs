@@ -330,15 +330,6 @@ bootstrap(data, median, { nResamples: 9999 }).confidenceInterval   // BCa by def
 permutationTest(control, treatment).pvalue
 ```
 
-## Performance
-
-Rough throughput on Node 22 (`npm run bench`), in millions of samples per second (range of three runs on one laptop):
-
-| | random | integers | normal | exponential | gamma | poisson | binomial |
-|---|---|---|---|---|---|---|---|
-| xoshiro128** (default) | 61–79 | 24–52 | 18–28 | 21–32 | 13–21 | 9–15 | 12–17 |
-| pcg64 (numpy parity) | 5–10 | 8–10 | 5–6 | 5–7 | 2.6–3.6 | 2.2–3.2 | 2.4–3.4 |
-
 ## Compared with other libraries
 
 | | randlibjs | [stdlib](https://github.com/stdlib-js/stdlib) | [d3-random](https://github.com/d3/d3-random) | [jStat](https://github.com/jstat/jstat) | [seedrandom](https://github.com/davidbau/seedrandom) |
@@ -349,23 +340,9 @@ Rough throughput on Node 22 (`npm run bench`), in millions of samples per second
 | Quasi-Monte Carlo, random matrices, processes | ✅ | partly | ❌ | ❌ | ❌ |
 | Distributions | 75+ | dozens | 17 | about 20 | uniform only |
 
-Throughput in millions of samples per second, one draw per call (Node 22, `cd bench && npm install && npm run bench`; range of three runs on one machine, compare within a row):
-
-| | randlibjs | stdlib | d3-random | jStat | seedrandom |
-|---|---|---|---|---|---|
-| uniform | 124–136 | 78–79 | 143–145 | 51–60 | 35–37 |
-| normal | 27–31 | 37–46 | 24–37 | 13–22 | — |
-| gamma(2.5) | 13–20 | 11–13 | 27–28 | 6.7–7.4 | — |
-| beta(2, 5) | 8–11 | 4.1–5 | 7.3–14 | 2.2–3.7 | — |
-| poisson(4) | 7.5–13 | 2.2–5.4 | 5–9.2 | — | — |
-| binomial(100, 0.3) | 3.5–4.5 | 5.5–8.6 | 2.2–3.5 | — | — |
-| binomial(1e9, 0.3) | 15–24 | 6.9–11 | 1–1.5 | — | — |
-
-No library is fastest at everything. In this table randlibjs leads on Poisson and on huge binomials,
-which are O(1) here; d3-random leads on uniform and gamma, and stdlib on normal and on
-binomial(100, 0.3). d3-random is timed with its seedable source, a 32-bit LCG, which is much weaker
-statistically than xoshiro128\*\* or PCG. randlibjs also pays a little
-for drawing every normal from 64 random bits, which is what makes reproducing numpy streams possible.
+Speed depends on the machine, the browser or Node version, and the distribution, so there are no figures here. To compare
+on yours, clone the repository and run `npm run bench`, or `cd bench && npm install && npm run bench` to include the other
+libraries.
 
 ## Examples
 

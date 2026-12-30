@@ -2,7 +2,7 @@
  * 256-layer ziggurat samplers for the standard normal and standard exponential
  * distributions (Marsaglia & Tsang, 2000), with the exact tables and bit usage of numpy's
  * `Generator`: a PCG64 stream reproduces `default_rng(seed).standard_normal()` and
- * `standard_exponential()` bit for bit. About twice as fast as the polar method.
+ * `standard_exponential()` bit for bit.
  *
  * @module ziggurat
  * @private
